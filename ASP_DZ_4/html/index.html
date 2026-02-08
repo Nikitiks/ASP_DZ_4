@@ -1,0 +1,321 @@
+﻿<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="utf-8" />
+    <title>Users controller</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            margin: 20px;
+        }
+
+        nav a {
+            margin-right: 15px;
+            cursor: pointer;
+        }
+
+        table {
+            border-collapse: collapse;
+            width: 100%;
+            margin-top: 10px;
+        }
+
+        th, td {
+            border: 1px solid #ccc;
+            padding: 8px;
+            text-align: left;
+        }
+
+        .hidden {
+            display: none;
+        }
+
+        form {
+            margin-top: 15px;
+        }
+
+        form input {
+                margin: 5px;
+            }
+    </style>
+</head>
+<body>
+    <nav>
+        <a id="nav-users">Users</a>
+        <a id="nav-create">Create user</a>
+    </nav>
+    <div id="users-section">
+        <table id="users-table">
+            <thead>
+                <tr><th>Id</th><th>Name</th><th>Email</th><th>Actions</th></tr>
+            </thead>
+            <tbody></tbody>
+        </table>
+        <div id="pagination-container">
+
+        </div>
+    </div>
+
+    <div id="form-section" class="hidden"> 
+        <h3>Form user</h3> 
+        <form name="formUser">
+            <input type="hidden" name="id" value="0" >
+            <input type="text" name="name" placeholder="Name">
+            <input type="email" name="email" placeholder="Email">
+
+            <button type="submit">Save</button>
+            <button type="button" id="cancel">Back</button>
+        </form> 
+    </div>
+    <script>
+        let form = document.forms.formUser;
+        let tableBody = document.querySelector("#users-table tbody");
+
+        const usersSection = document.getElementById("users-section");
+        const formSection = document.getElementById("form-section"); 
+
+        let localUsers = [];
+        let page = 1;
+        const pageSize = 5;
+
+        const paginationDiv = document.getElementById("pagination-container");
+
+
+        document.getElementById("cancel").addEventListener("click", () => {
+            reset();
+            showSection(usersSection);
+        });
+
+        document.getElementById("nav-users").onclick = () => showSection(usersSection);
+        document.getElementById("nav-create").onclick = () => showSection(formSection);
+
+        function showSection(section) {
+            usersSection.classList.add("hidden");
+            formSection.classList.add("hidden");
+            section.classList.remove("hidden");
+        }
+
+        function reset() {
+            form.reset();
+            form.elements["id"].value = 0;
+        }
+
+        function renderPagination() {
+            paginationDiv.innerHTML = "";
+            const totalCount = localUsers.length;
+            const totalPage = Math.ceil(totalCount / pageSize);
+
+            if (totalPage <= 1) return;
+
+            if (page > 1) {
+                const btnPrev = document.createElement('button');
+                btnPrev.textContent = "Back";
+                btnPrev.addEventListener('click', () => {
+                    page--;
+                    renderUsers();
+                });
+
+                paginationDiv.appendChild(btnPrev);
+            }
+
+            for (let i = 1; i <= totalPage; i++) {
+                const btnPage = document.createElement('button');
+                btnPage.textContent = i;
+                if (i === page) btnPage.disabled = true;
+                btnPage.addEventListener('click', () => {
+                    page = i;
+                    renderUsers();
+                });
+                paginationDiv.appendChild(btnPage);
+            }
+
+            if (page < totalPage) {
+                const btnNext = document.createElement('button');
+                btnNext.textContent = "Next";
+                btnNext.addEventListener('click', () => {
+                    page++;
+                    renderUsers();
+                });
+
+                paginationDiv.appendChild(btnNext);
+            }
+
+           
+
+        }
+
+        function renderUsers() {
+            tableBody.innerHTML = "";
+
+            const start = (page - 1) * pageSize;
+            const end = start + pageSize;
+            const pageUsers = localUsers.slice(start, end);
+
+            pageUsers.forEach(user => tableBody.append(row(user)));
+
+            renderPagination();
+        }
+
+        async function getUsers() {
+            const response = await fetch("/users", {
+                method: "GET",
+                headers: {
+                    "Accept": "application/json"
+                }
+            });
+
+            if (response.ok) {
+                localUsers = await response.json();
+                renderUsers();
+            }
+            else {
+                alert("Error get users");
+            }
+        }
+
+        async function getUser(id) {
+            const response = await fetch(`/users/${id}`, {
+                method: "GET",
+                headers: { "Accept": "application/json" }
+            });
+
+            if (response.ok) {
+                const user = await response.json();
+                form.elements["id"].value = user.id;
+                form.elements["name"].value = user.name;
+                form.elements["email"].value = user.email;
+
+                showSection(formSection);
+            }
+            else {
+                alert("Error get user");
+            }
+        }
+
+        async function createUser() {
+            const name = form.elements["name"].value;
+            const email = form.elements["email"].value;
+
+            const formData = new FormData();
+            formData.append("Name", name);
+            formData.append("Email", email);
+
+            const response = await fetch("/users/create", {
+                method: "POST",
+                headers: { "Accept": "application/json" },
+                body: formData
+            });
+
+            if (response.ok) {
+                const user = await response.json();
+                localUsers.push(user);
+                page = 1;
+                renderUsers();
+                showSection(usersSection);
+            }
+            else {
+                alert("Error adding user");
+            }
+
+            reset();
+            
+        }
+
+        async function updateUser(id) {
+            const name = form.elements["name"].value;
+            const email = form.elements["email"].value;
+
+            const formData = new FormData();
+            formData.append("Name", name);
+            formData.append("Email", email);
+
+            const response = await fetch(`/users/${id}`,{
+                method: "PUT",
+                headers: { "Accept": "application/json" },
+                body: formData
+            });
+
+            if (response.ok) {
+                const user = await response.json();
+                let update = localUsers.findIndex(u => u.id == user.id);
+                localUsers[update] = user;
+                renderUsers();
+
+                showSection(usersSection);
+            }
+            else {
+                alert("Error update user");
+            }
+            reset();
+            
+        }
+
+        async function deleteUser(id) {
+            const response = await fetch(`/users/${id}`, {
+                method: "DELETE",
+                headers: { "Accept": "application/json" },
+            });
+
+            if (response.ok) {
+                localUsers = localUsers.filter(u => u.id !== id);
+                renderUsers();
+
+            }
+            else {
+                alert("Error delete user");
+            }
+        }
+
+        function row(user) {
+            const tr = document.createElement("tr");
+            tr.setAttribute("data-rowid", user.id);
+
+            Object.entries(user).forEach(([key, value]) => {
+                const td = document.createElement("td");
+                td.textContent = value;
+                tr.append(td);
+            });
+
+            const actionsTd = document.createElement("td");
+
+            const editLink = document.createElement("a");
+            editLink.setAttribute("style", "cursor:pointer;padding:15px;");
+            editLink.textContent = "Edit";
+            editLink.addEventListener("click", (e) => {
+                e.preventDefault();
+                getUser(user.id);
+            });
+
+            const deleteLink = document.createElement("a");
+            deleteLink.textContent = "Delete";
+            deleteLink.setAttribute("style", "cursor:pointer;padding:15px;");
+            deleteLink.addEventListener("click", (e) => {
+                e.preventDefault();
+                deleteUser(user.id);
+            });
+
+            actionsTd.append(editLink);
+            actionsTd.append(deleteLink);
+
+            tr.appendChild(actionsTd);
+
+            return tr;
+        }
+
+        form.addEventListener("submit", (e) => {
+            e.preventDefault();
+
+            let id = form.elements["id"].value;
+
+            if (id == 0) {
+                createUser();
+            }
+            else {
+                updateUser(id);
+            }
+        });
+
+        getUsers();
+    </script>
+</body>
+</html>
